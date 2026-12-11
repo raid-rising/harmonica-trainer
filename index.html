@@ -865,6 +865,7 @@ try{ if(localStorage.getItem('harmonicaTrainer.theme') === 'dark') document.docu
   .metronome.docked .bpm-control{gap:3px;}
   .metronome.docked .bpm-step{width:22px;height:22px;font-size:13px;}
   .metronome.docked .bpm-display{min-width:0;font-size:15px;}
+  .metronome.docked .bpm-display.bpm-readout{width:50px;flex:0 0 auto;}
   .metronome.docked .bpm-unit{font-size:9px;margin-left:2px;}
   .metronome.docked .bpm-slider{flex:0 0 100%;width:100%;height:14px;margin:0;}
   .metronome.docked .beats-select{width:100%;font-size:12px;padding:3px 6px;}
@@ -880,10 +881,11 @@ try{ if(localStorage.getItem('harmonicaTrainer.theme') === 'dark') document.docu
   #noteValueSelect{display:none;}
   .note-dd{position:relative;width:fit-content;flex:0 0 auto;}   /* 寬度在 JS 裡設成剛好放得下十六分音符組 */
   .note-dd-btn{
-    display:flex;align-items:center;justify-content:space-between;width:100%;height:24px;box-sizing:border-box;
+    display:flex;align-items:center;justify-content:space-between;gap:3px;width:100%;height:24px;box-sizing:border-box;
     background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:8px;
     padding:0 3px;cursor:pointer;font:inherit;
   }
+  .note-dd-label{font-size:11px;line-height:1;white-space:nowrap;flex:0 0 auto;}
   .note-dd-btn::after{content:"";width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;opacity:.8;}
   .note-dd-btn svg, .note-dd-list svg{display:block;height:22px;width:auto;fill:currentColor;stroke:currentColor;}
   .note-dd-list{
@@ -950,6 +952,8 @@ try{ if(localStorage.getItem('harmonicaTrainer.theme') === 'dark') document.docu
     min-width:88px;
     text-align:center;
   }
+  /* BPM 讀數固定寬度：40→240 位數改變時寬度不變，左右加減鈕位置不動（數字靠 text-align:center 置中） */
+  .bpm-display.bpm-readout{width:88px;flex:0 0 auto;}
   .bpm-unit{font-size:11px;color:var(--text-dim);margin-left:4px;}
   .bpm-slider{flex:1;min-width:120px;accent-color:var(--brass);}
   .beats-select{
@@ -1166,14 +1170,14 @@ try{ if(localStorage.getItem('harmonicaTrainer.theme') === 'dark') document.docu
           <button id="metroPlayBtn" class="metro-play-btn" aria-label="播放" aria-pressed="false" data-i18n-aria="metroPlayLabel">▶</button>
           <div class="bpm-control">
             <button id="bpmDown" class="bpm-step">−</button>
-            <div class="bpm-display"><span id="bpmValue">100</span><span class="bpm-unit">BPM</span></div>
+            <div class="bpm-display bpm-readout"><span id="bpmValue">100</span><span class="bpm-unit">BPM</span></div>
             <button id="bpmUp" class="bpm-step">+</button>
           </div>
           <input type="range" id="bpmSlider" class="bpm-slider" min="40" max="240" value="100" step="1" aria-label="速度（BPM）" data-i18n-aria="bpmLabel">
           <div class="beats-line">
             <div class="bpm-control">
               <button id="beatsPerMeasureDown" class="bpm-step">−</button>
-              <div class="bpm-display"><span id="beatsPerMeasureValue">4</span><span class="bpm-unit" data-i18n="beatsUnit">拍/小節</span></div>
+              <div class="bpm-display"><span id="beatsPerMeasureValue">4</span><span class="bpm-unit" data-i18n="beatsUnit">拍</span></div>
               <button id="beatsPerMeasureUp" class="bpm-step">+</button>
             </div>
             <select id="noteValueSelect" class="beats-select"></select>
@@ -1236,15 +1240,16 @@ try{ if(localStorage.getItem('harmonicaTrainer.theme') === 'dark') document.docu
   // ============================================================
 
   /* ---------- 語言 / 多語系 ---------- */
-  /* ---------- 偏好設定儲存：語言、BPM、拍號 ----------
-     用 localStorage；以 file:// 開啟、無痕模式或被瀏覽器封鎖時會丟例外，一律吞掉，只是不會記住，不影響使用 */
+  /* ---------- 偏好設定儲存：只記語言與深淺主題 ----------
+     用 localStorage；以 file:// 開啟、無痕模式或被瀏覽器封鎖時會丟例外，一律吞掉，只是不會記住，不影響使用。
+     其他設定（調音、模式、口琴調性、音階、大小調亮燈、節拍器、參考音高）一律不記住，每次開啟都回到預設值。 */
   const PREF_PREFIX = 'harmonicaTrainer.';
   function loadPref(key){ try{ return localStorage.getItem(PREF_PREFIX + key); }catch(e){ return null; } }
   function savePref(key, val){ try{ localStorage.setItem(PREF_PREFIX + key, String(val)); }catch(e){} }
-  function loadIntPref(key, fallback, min, max){
-    const n = parseInt(loadPref(key), 10);
-    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
-  }
+  /* 舊版會記住的設定偏好：每次開啟先一次清掉，避免舊值被還原（語言 lang、主題 theme 不在此列，維持原本的還原方式） */
+  ['tuning','mode','key','scale','noteValue','majmin','beats','bpm','refA','majMinTriStateV1'].forEach(k=>{
+    try{ localStorage.removeItem(PREF_PREFIX + k); }catch(e){}
+  });
   // 語言：先用上次選的；第一次開啟則依瀏覽器語言（日文→日文、中文→繁體中文、其他→英文）
   function detectLang(){
     const saved = loadPref('lang');
@@ -1255,24 +1260,8 @@ try{ if(localStorage.getItem('harmonicaTrainer.theme') === 'dark') document.docu
     return 'en';
   }
   let currentLang = detectLang();
-  // 上次離開時的設定（口琴調性、10 孔／半音階模式、調音方式、音階、節拍器音符）：
-  // 一開頁就先讀起來，因為初始化過程中的 setKey(0) 等呼叫也會寫入偏好，晚讀就被預設值蓋掉了。還原見 restoreSavedSettings()。
-  // 三態大小調改版的一次性遷移：改版前存下來的設定沒有新版標記（majMinTriStateV1），第一次開啟新版時，
-  // 只忽略舊的大小調／音階偏好一次——音階改成中性（''＝不顯示音階，大小調都不亮），其他設定（口琴調性、調音方式等）照舊還原。
-  // 忽略的同時立刻存入標記，並把 scale 偏好一併改成中性，之後開啟就照正常存取走，不再重複忽略。
-  // 【修正 M3】遷移只該影響半音階的音階偏好：上次離開時是 10 孔模式的話，scale 是 10 孔的音階，不要跟著一起清空。
-  const MAJMIN_TRISTATE_MARKER = 'majMinTriStateV1';
-  const needsMajMinMigration = loadPref(MAJMIN_TRISTATE_MARKER) !== '1';
-  const savedModeWasChrom = /^chrom(12|14|16)$/.test(loadPref('mode') || '');
-  const SAVED_STATE = {
-    tuning: loadPref('tuning'), mode: loadPref('mode'), key: loadPref('key'),
-    scale: (needsMajMinMigration && savedModeWasChrom) ? '' : loadPref('scale'), noteValue: loadPref('noteValue'),
-    majmin: needsMajMinMigration ? null : loadPref('majmin')   // 【修正 M2】大小調亮燈狀態也存偏好（見 syncChromMajMinButtons），還原時直接套用，不再靠音階家族反推（藍調家族是 both，反推不出來，燈會滅）
-  };
-  if(needsMajMinMigration){
-    savePref(MAJMIN_TRISTATE_MARKER, '1');
-    if(savedModeWasChrom) savePref('scale', '');
-  }
+  // 除了語言與深淺主題外，所有設定都不還原：每次開啟都是模式 10 孔、調音 Richter、口琴調性 C、
+  // 音階「不顯示音階」、半音階大小調中性，節拍器與參考音高也都用各段寫定的預設值。
 
   const DEPTH_WORD = {
     zh:{1:'半音',2:'全音',3:'小三度'},
@@ -1373,7 +1362,8 @@ positionRareOutside:'少見把位：實用性不高，不建議練習。',
       bpmLabel:'速度（BPM）',
       audioError:'這個瀏覽器開不了音訊，聲音功能用不了。',
       micBtnOff:'🎤 麥克風：關', micBtnOn:'🎤 麥克風：開', micBtnStarting:'🎤 啟動中…',
-      beatsUnit:'拍/小節',
+      beatsUnit:'拍',
+      noteLabel:'音符',
       verdictPerfect:'準',
       verdictClose:'接近',
       verdictSharp:'偏高',
@@ -1488,7 +1478,8 @@ positionRareOutside:'Rare position: not very practical, so not recommended for p
       bpmLabel:'Tempo (BPM)',
       audioError:'This browser couldn\'t start audio, so sound is unavailable.',
       micBtnOff:'🎤 Mic: Off', micBtnOn:'🎤 Mic: On', micBtnStarting:'🎤 Starting…',
-      beatsUnit:'beats/bar',
+      beatsUnit:'beats',
+      noteLabel:'Note',
       verdictPerfect:'In tune',
       verdictClose:'Close',
       verdictSharp:'Too high',
@@ -1603,7 +1594,8 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
       bpmLabel:'テンポ（BPM）',
       audioError:'このブラウザでは音声を開始できなかったため、音が出ません。',
       micBtnOff:'🎤 マイク：オフ', micBtnOn:'🎤 マイク：オン', micBtnStarting:'🎤 起動中…',
-      beatsUnit:'拍/小節',
+      beatsUnit:'拍',
+      noteLabel:'音符',
       verdictPerfect:'合っている',
       verdictClose:'近い',
       verdictSharp:'高すぎる',
@@ -1745,9 +1737,9 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
     {n:10, blow:93, draw:96, drawBends:[95,94],    ob:true},
   ];
 
-  // 參考音高（A4 的頻率）：由「設定」視窗調整、存在偏好裡。
+  // 參考音高（A4 的頻率）：由「設定」視窗調整，不記住，每次開啟回到 442。
   // 所有「音名 → 頻率」都經過 midiToFreq：點音格發的聲音、麥克風比對最近的音、偵測音域都會一起跟著參考音高走。
-  let refA = loadIntPref('refA', 442, 400, 480);
+  let refA = 442;
   // 音準判定：偏離音名中心在這個音分以內＝綠（準）；在黃的範圍內＝黃（接近）；再遠＝紅（偏高／偏低）
   const TOL_PERFECT_CENTS = 8, TOL_CLOSE_CENTS = 25;
   function midiToFreq(m){ return refA * Math.pow(2,(m-69)/12); }
@@ -3425,7 +3417,7 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
   let scaleOctaveShift = 0;   // 音階所在八度：-12＝低音區、0＝中音區（預設）、12＝高音區；null＝不選八度（整把琴都顯示，重複音全部顯示）
   /* 半音階大小調過濾的狀態：chromMajMinMode＝目前亮哪一邊（'major'／'minor'／null＝中性，兩顆都不亮、預設值）；
      chromSavedScale＝離開半音階前最後選的音階值（字串），切回半音階時優先還原（還在該邊清單裡才還原）；'' 代表中性（不顯示音階）。 */
-  let chromMajMinMode = (SAVED_STATE.majmin === 'major' || SAVED_STATE.majmin === 'minor') ? SAVED_STATE.majmin : null;   // 【修正 M2】亮燈狀態由偏好直接還原；三態遷移那次開啟時 SAVED_STATE.majmin 為 null，維持中性預設
+  let chromMajMinMode = null;   // 大小調亮燈狀態不記住，每次開啟都是中性（兩顆都不亮）
   let chromSavedScale = null;
   // 分類依據：音階的 3 度——含小三度（音程 3）是小調家族、含大三度（音程 4）是大調家族；藍調（索引 4）是特例，兩邊都顯示；「不顯示音階」（''）兩邊都留。
   function getScaleFamily(v){
@@ -3473,7 +3465,6 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
   }
   refreshScaleLabels();
   scaleSelect.addEventListener('change', ()=>{
-    savePref('scale', scaleSelect.value);
     activeScale = scaleSelect.value === '' ? null : SCALES[Number(scaleSelect.value)];
     if(harmonicaSection.classList.contains('chromatic-mode')){
       // 在半音階直接選音階：選到大調家族就亮「大調」、小調家族亮「小調」；藍調不改亮燈狀態；選「不顯示音階」回到中性（兩顆都不亮、選單恢復全部）。
@@ -3563,7 +3554,7 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
      大調那邊只顯示：大調音階、大調五聲音階、Mixolydian、Lydian、藍調音階、「不顯示音階」；
      小調那邊只顯示：自然小調音階、小調五聲音階、Dorian、Phrygian、Locrian、藍調音階、「不顯示音階」。
      中性（預設，開啟程式時就是這個狀態）：兩顆都不亮、不過濾（全部音階都顯示）、音階為「不顯示音階」。
-     再點一次已經亮著的那顆就取消回中性：音階回到「不顯示音階」、標示清除、選單恢復全部，並存起來（scale 偏好存 ''），下次開啟仍是中性。
+     再點一次已經亮著的那顆就取消回中性：音階回到「不顯示音階」、標示清除、選單恢復全部。
      點另一邊／從中性點一邊時：若目前音階在新的一邊被隱藏、或目前是「不顯示音階」，就自動改選該邊預設（大調→大調音階、小調→自然小調音階）；
      若還在（藍調／同家族）就留在原音階。
      在下拉選單直接選音階時：選到大調家族亮「大調」、小調家族亮「小調」，藍調不改亮燈，選「不顯示音階」回中性。
@@ -3573,7 +3564,6 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
     chromMinorBtn.classList.toggle('active', chromMajMinMode === 'minor');
     chromMajorBtn.setAttribute('aria-pressed', chromMajMinMode === 'major' ? 'true' : 'false');
     chromMinorBtn.setAttribute('aria-pressed', chromMajMinMode === 'minor' ? 'true' : 'false');
-    savePref('majmin', chromMajMinMode || '');   // 【修正 M2】亮燈狀態存進偏好，重新整理後直接還原（藍調音階家族是 both，靠音階反推亮燈會把燈弄滅）
   }
   function setChromMajMin(which){
     if(chromMajMinMode === which){
@@ -3582,10 +3572,9 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
       applyScaleOptionFilter();   // 中性不過濾，選單先恢復全部，change 事件裡會再確認一次
       if(scaleSelect.value !== ''){
         scaleSelect.value = '';
-        scaleSelect.dispatchEvent(new Event('change'));   // 走既有流程：存偏好（''）、activeScale 清空（標示清除）、記住中性狀態、按鈕同步
+        scaleSelect.dispatchEvent(new Event('change'));   // 走既有流程：activeScale 清空（標示清除）、記住中性狀態、按鈕同步
       }else{
         chromSavedScale = '';
-        savePref('scale', '');
         syncChromMajMinButtons();
         applyScaleOptionFilter();
         applyScaleHighlight();
@@ -3598,7 +3587,7 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
     if(cur === '' || !isScaleVisibleForMajMin(cur, which)){
       const target = which === 'major' ? '0' : '1';
       scaleSelect.value = target;
-      scaleSelect.dispatchEvent(new Event('change'));   // 走既有流程：存偏好、換 activeScale、重畫音階底色、記住半音階音階
+      scaleSelect.dispatchEvent(new Event('change'));   // 走既有流程：換 activeScale、重畫音階底色、記住半音階音階
     }else{
       chromSavedScale = cur;
       syncChromMajMinButtons();
@@ -3609,7 +3598,7 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
   syncChromMajMinButtons();
   /* 切回半音階時（修正 M4，方案 a）：以「目前」音階選單的值為準——離開半音階後在 10 孔改過的音階，不會再被舊的半音階音階蓋掉。
      只有目前音階被大小調過濾隱藏時，才依序 fallback：離開前記住的半音階音階（chromSavedScale，還看得見才用）→ 目前亮燈那邊的預設音階（中性就回到「不顯示音階」）。
-     亮燈跟著最終音階的家族走（藍調不改亮燈）；「不顯示音階」回中性，但從未進過半音階（chromSavedScale 為 null）時不蓋掉偏好還原的亮燈。 */
+     亮燈跟著最終音階的家族走（藍調不改亮燈）；「不顯示音階」回中性，但從未進過半音階（chromSavedScale 為 null）時不動目前的亮燈。 */
   function restoreChromScaleOnEnter(){
     applyScaleOptionFilter();
     const cur = scaleSelect.value;
@@ -3825,7 +3814,6 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
   function setKey(offset){
     if(keyLocked && offset !== 0) return;   // 【修正 M16】14／16 孔鎖定 C 調時 setKey 本身也要擋，不要只靠下拉選單 disabled；offset＝0 放行，避免 syncChromKeyLock 內部呼叫卡死
     currentOffset = offset;
-    savePref('key', offset);
     keySelect.value = KEYS.findIndex(k=>k.offset===offset);
     currentHoles = buildHolesForKey(effectiveOffset());
     if(!harmonicaSection.classList.contains('chromatic-mode')){   // 半音階的常用調性是演奏調性，不隨口琴調性變動
@@ -3860,7 +3848,6 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
 
   const tuningSelect = document.getElementById('tuningSelect');
   function applyTuningScheme(scheme){
-    savePref('tuning', scheme);
     setTuningState(scheme);
     // 【測試版修正】Wilde 不再隱藏爵士頁籤、也不強制把爵士切回藍調；改由 updateBlueHint 在 Wilde＋爵士時接一句提示（見 appendWildeJazzTip）
     updatePositionAvailability();
@@ -3955,8 +3942,8 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
     return '<svg viewBox="0 0 '+w+' 30" aria-hidden="true">'+g+'</svg>';
   }
 
-  let bpm = loadIntPref('bpm', 100, 40, 240);
-  let beatsPerMeasure = loadIntPref('beats', 4, 1, 8);  // 改拍子：使用者決定一個小節有幾拍
+  let bpm = 100;   // 節拍器設定不記住，每次開啟回到預設（BPM 100、4 拍、四分音符）
+  let beatsPerMeasure = 4;  // 改拍子：使用者決定一個小節有幾拍
   let currentRhythm = NOTE_VALUES[0];   // 目前選擇的節奏（NOTE_VALUES 其中一項）
   let metroPlaying = false;
   let metroRafId = null;
@@ -3998,7 +3985,7 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
   });
   function syncNoteDd(){
     const nv = NOTE_VALUES.find(n=> n.id === noteValueSelect.value) || NOTE_VALUES[0];
-    noteDdBtn.innerHTML = noteSvg(nv);
+    noteDdBtn.innerHTML = '<span class="note-dd-label" data-i18n="noteLabel">' + t('noteLabel') + '</span>' + noteSvg(nv);
     noteDdList.querySelectorAll('li').forEach(li=> li.setAttribute('aria-selected', li.dataset.value === nv.id ? 'true' : 'false'));
   }
   function setNoteDdOpen(open){
@@ -4046,18 +4033,28 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
     if(e.key === 'Tab') setNoteDdOpen(false);
   });
   syncNoteDd();
-  // 按鈕寬度 = 剛好放得下最寬的音符組（四個十六分音符）＋ 左右內距 ＋ 下拉箭頭，切換節奏時按鈕不會忽寬忽窄
-  (function fitNoteDdWidth(){
+  // 按鈕寬度 = 「音符」標籤（三語取最寬）＋ 最寬的音符組（四個十六分音符）＋ 左右內距 ＋ 下拉箭頭，
+  // 寬度一次定死：切換節奏、切換語言時按鈕都不會忽寬忽窄
+  function fitNoteDdWidth(){
     noteDdList.hidden = false;
     const svg = noteDdList.querySelector('li[data-value="s"] svg');
     const sw = svg ? svg.getBoundingClientRect().width : 0;
     noteDdList.hidden = true;
-    if(sw > 0) document.getElementById('noteDd').style.width = Math.ceil(sw + 3 + 3 + 8 + 3) + 'px';   // 左內距 3＋間距 3＋箭頭 8＋右內距 3
-  })();
+    if(sw <= 0) return;
+    const meas = document.createElement('span');
+    meas.className = 'note-dd-label';
+    meas.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;';
+    document.body.appendChild(meas);
+    let lw = 0;
+    ['zh','en','ja'].forEach(l=>{ meas.textContent = I18N[l].noteLabel; lw = Math.max(lw, meas.getBoundingClientRect().width); });
+    meas.remove();
+    document.getElementById('noteDd').style.width = Math.ceil(sw + lw + 3 + 3 + 3 + 8 + 3) + 'px';   // 左內距 3＋間距 3＋標籤＋間距 3＋箭頭 8＋右內距 3
+  }
+  fitNoteDdWidth();
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(fitNoteDdWidth);   // 網頁字型載入後再量一次，避免用替代字型的寬度定死
 
   function setBeatsPerMeasure(v){
     beatsPerMeasure = Math.max(1, Math.min(8, Math.round(v)));   // 一個小節最多 8 拍
-    savePref('beats', beatsPerMeasure);
     beatsPerMeasureValueEl.textContent = beatsPerMeasure;
     metroCurrentBeat = 0;
     metroSubClick = 0;
@@ -4079,7 +4076,6 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
 
   function setBpm(v){
     bpm = Math.max(40, Math.min(240, Math.round(v)));
-    savePref('bpm', bpm);
     bpmSlider.value = bpm;
     bpmValueEl.textContent = bpm;
   }
@@ -4263,7 +4259,6 @@ positionRareOutside:'珍しいポジション：実用性が低く、練習は�
   attachHoldRepeat(beatsPerMeasureUpBtn, ()=> setBeatsPerMeasure(beatsPerMeasure+1));
   noteValueSelect.addEventListener('change', (e)=>{
     currentRhythm = NOTE_VALUES.find(n=> n.id === e.target.value) || NOTE_VALUES[0];
-    savePref('noteValue', currentRhythm.id);
     restartMetroFromFirstBeat();   // 一律從第一拍重新開始
   });
 
@@ -4692,7 +4687,7 @@ let micStarting = false;   // 授權等待中，避免使用者此時點頁面�
   });
 
   /* ---------- 設定：參考音高 ----------
-     存在偏好裡（refA）。元素一律在函式裡才用 getElementById 取：
+     不記住，每次開啟回到 442。元素一律在函式裡才用 getElementById 取：
      applyStaticI18n 在初始化很早就會呼叫 renderSettings，那時這一段後面的 const 還沒執行到。 */
   const REF_A_MIN = 400, REF_A_MAX = 480;
   function renderSettings(){
@@ -4711,7 +4706,6 @@ let micStarting = false;   // 授權等待中，避免使用者此時點頁面�
     v = Math.round(v);
     if(!Number.isFinite(v) || v < REF_A_MIN || v > REF_A_MAX) return false;
     refA = v;
-    savePref('refA', v);
     _rangeList = null;   // 偵測音域依音高算出來，參考音高變了就要重算
     // 【修正 m13】正在延音的聲音跟著新參考音高改（10 孔與半音階的按壓把手各一份；setFreq 不帶滑音時間＝直接跳到新音高）
     if(activePress && activePress.handle) activePress.handle.setFreq(midiToFreq(activePress.currentMidi), 0);
@@ -5191,7 +5185,6 @@ let micStarting = false;   // 授權等待中，避免使用者此時點頁面�
     hideChromLive();
     verdictIsError = false;   // 【修正 m1】切模式清掉麥克風錯誤訊息時，旗標也要一起清，否則之後的判定標籤會照錯誤訊息的位置與邏輯擺
     hideVerdictTag();
-    savePref('mode', isChromatic ? 'chrom' + chromHoles : 'diatonic');
   }
   chartModeSwitch.addEventListener('click', (e)=>{
     const btn = e.target.closest('button[data-mode]');
@@ -5225,52 +5218,8 @@ let micStarting = false;   // 授權等待中，避免使用者此時點頁面�
 
   // ============================================================
   // ==== 11. 初始化
-  //      還原語言、設定初始調性、啟動麥克風
+  //      還原語言、設定初始調性、啟動麥克風（其餘設定不還原，一律用預設值）
   // ============================================================
-
-  /* ---------- 還原上次的設定 ----------
-     順序有相依性：先模式（進半音階會把調音方式拉回標準、口琴調性回 C）→ 10 孔才還原調音方式 → 口琴調性（14／16 孔鎖定 C，不還原）→ 音階 → 節拍器音符。
-     每一項都先驗證是不是合法值，壞掉的偏好（手動改過、舊版本留下的）一律忽略，維持預設。 */
-  function restoreSavedSettings(){
-    const S = SAVED_STATE;
-    // 【修正 m2】每一項分開還原、分開防護：某一項壞掉時只清掉那一項的偏好，其餘保留（原本是一個大 try/catch，一壞就把全部偏好清光，當次已套用的設定也不會回滾）
-    const step = (prefKey, fn)=>{
-      try{ fn(); }
-      catch(e){
-        console.warn('[口琴練習器] 還原偏好「' + prefKey + '」失敗，已清除該項並改用預設值。', e);
-        try{ localStorage.removeItem(PREF_PREFIX + prefKey); }catch(_){ /* 連 localStorage 都不可用時就放棄清除 */ }
-      }
-    };
-    step('mode', ()=>{
-      const m = /^chrom(12|14|16)$/.exec(S.mode || '');
-      if(m) setChartMode('chromatic', Number(m[1]));
-    });
-    step('tuning', ()=>{
-      if(/^chrom(12|14|16)$/.test(S.mode || '')) return;   // 半音階模式不還原 10 孔調音方式（進半音階時本來就會拉回標準）
-      if(['low','wilde','paddy','minor','country'].indexOf(S.tuning) !== -1){
-        tuningSelect.value = S.tuning;
-        applyTuningScheme(S.tuning);
-      }
-    });
-    step('key', ()=>{
-      const k = parseInt(S.key, 10);
-      if(Number.isInteger(k) && KEYS.some(x=> x.offset === k) && !keyLocked && k !== currentOffset) setKey(k);
-    });
-    step('scale', ()=>{
-      if(S.scale !== null && Array.from(scaleSelect.options).some(o=> o.value === S.scale) && scaleSelect.value !== S.scale){
-        scaleSelect.value = S.scale;
-        scaleSelect.dispatchEvent(new Event('change'));
-      }
-    });
-    step('noteValue', ()=>{
-      const nv = NOTE_VALUES.find(n=> n.id === S.noteValue);
-      if(nv && nv !== NOTE_VALUES[0]){
-        noteValueSelect.value = nv.id;
-        noteValueSelect.dispatchEvent(new Event('change'));
-        syncNoteDd();
-      }
-    });
-  }
 
   /* ---------- 初始化 ---------- */
   const langSwitchInit = document.getElementById('langSwitch');   // 【修正 m3】空值防護
@@ -5294,7 +5243,6 @@ let micStarting = false;   // 授權等待中，避免使用者此時點頁面�
   });
   updateMicButton();
   setKey(0);
-  restoreSavedSettings();
 })();
 </script>
 </body>
